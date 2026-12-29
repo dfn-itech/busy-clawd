@@ -21,7 +21,7 @@ const RULES = [
   `${HIS}{display:block!important;position:absolute!important;bottom:100%;right:12px;z-index:1;pointer-events:none;width:max-content!important}`,
   `${SITE} ${CLAWD}{display:block;max-width:none!important;max-height:none!important}`,
   `${HIS}>canvas{pointer-events:none}`,
-  `${HIS}>:not(img,canvas){position:absolute!important;bottom:0;right:0;height:60%!important;min-height:0!important;width:auto!important;min-width:0!important;aspect-ratio:1.1;transform:translateX(-139%);margin:0!important;padding:0!important;opacity:0!important;pointer-events:auto;cursor:pointer;overflow:hidden}`,
+  `${HIS}>button{position:absolute!important;bottom:0;right:0;height:60%!important;min-height:0!important;width:auto!important;min-width:0!important;aspect-ratio:1.1;transform:translateX(-139%);margin:0!important;padding:0!important;opacity:0!important;pointer-events:auto;cursor:pointer;overflow:hidden}`,
   `${STACK}:has(>:last-child>${SITE}${ALONE}):not(:has(>:nth-child(3))){height:0!important;min-height:0!important;margin:0!important;gap:0!important}`,
   `:has(>${SITE}${ALONE}){${NOTHING}}`,
   `:has(>${SITE}${ALONE})>[data-engine-mark]{display:none!important}`,
@@ -50,24 +50,25 @@ const askFor = (pid: string): string[][] => [
   ['readlink', `/proc/${pid}/exe`],
   ['ps', '-o', 'comm=', '-p', pid],
 ]
-/** The folder with the extensions of this editor; empty if this session wasn't started by one of them. */
-let home: string | undefined
-async function findHome($: EngineInterface): Promise<string> {
+/** The folder with the extensions of this editor, or nothing if this session wasn't started by one of them. */
+async function findHome($: EngineInterface): Promise<string | undefined> {
   const { CLAUDE_PID: pid = '' } = await $.process.hookEnv()
-  if (!/^\d+$/.test(pid)) return ''
+  if (!/^\d+$/.test(pid)) return undefined
   for (const words of askFor(pid)) {
     const said = await $.process.run(words).catch(() => undefined)
     const [, folder] = /^(.+)[\\/]anthropic\.claude-code-[^\\/]+[\\/]resources[\\/]native-binary[\\/][^\\/]+$/.exec(said?.stdout.trim() ?? '') ?? []
     if (folder !== undefined) return folder
   }
 
-  return ''
+  return undefined
 }
+/** That, once it is known. */
+let home: string | undefined
 /** Where the stylesheets are, of this extension and of every other version of it beside that. */
 async function versions($: EngineInterface): Promise<string[]> {
   home ??= await findHome($)
-  if (home === '') return []
   const folder = home
+  if (folder === undefined) return []
 
   return (await $.fs.list(folder)).filter(one => one.kind === 'dir' && one.name.startsWith('anthropic.claude-code-')).map(one => `${folder}/${one.name}/webview`)
 }
@@ -78,7 +79,12 @@ async function sheets($: EngineInterface): Promise<string[]> {
 
   return all.filter((_, i) => areThere[i])
 }
-const originalOf = (path: string): string => `${path}.before-clawd`
+/** Has it say something else. That is written beside it and put in its place at once, so that no window ever loads half of it. */
+async function replace($: EngineInterface, path: string, sheet: string): Promise<void> {
+  const fresh = `${path}.${Math.random().toString(36).slice(2)}`
+  await $.fs.write(fresh, sheet)
+  await $.fs.rename(fresh, path)
+}
 /**
  * Adds them wherever they are missing, and says whether there was any place for them. As much is read of each stylesheet as they take, and
  * all of it only if they aren't there.
@@ -88,24 +94,17 @@ export async function keepLedge($: EngineInterface): Promise<boolean> {
   for (const path of all) {
     const { size } = await $.fs.stat(path)
     if ((await $.fs.read(path, { offset: Math.max(0, size - ADDED.length), length: ADDED.length })) === ADDED) continue
-    const sheet = await $.fs.read(path)
-    if (!sheet.includes(FROM)) await $.fs.copy(path, originalOf(path))
-    // Written beside it and put in its place at once, so that no window ever loads half of it.
-    const fresh = `${path}.${Math.random().toString(36).slice(2)}`
-    await $.fs.write(fresh, withLedge(sheet))
-    await $.fs.rename(fresh, path)
+    await replace($, path, withLedge(await $.fs.read(path)))
   }
 
   return all.length > 0
 }
-/** Takes them out again: each stylesheet is then the very file that came with the extension. */
+/** Takes them out again, and nothing else: whatever is there besides stays as it is. */
 export async function takeLedge($: EngineInterface): Promise<boolean> {
   const all = await sheets($)
   for (const path of all) {
     const sheet = await $.fs.read(path)
-    if (!sheet.includes(FROM)) continue
-    if (await $.fs.exists(originalOf(path))) await $.fs.rename(originalOf(path), path)
-    else await $.fs.write(path, withoutLedge(sheet))
+    if (withoutLedge(sheet) !== sheet) await replace($, path, withoutLedge(sheet))
   }
 
   return all.length > 0

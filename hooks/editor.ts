@@ -31,19 +31,26 @@ export async function lookAtEditor($: EngineInterface): Promise<void> {
   await kept.lookAgain(held($))
 }
 
-/** Has him come there from now on, or no more, and says whether the stylesheets could be changed for that. */
+/** The stylesheets are changed by one at a time: whatever was asked for last is how they end up. */
+let last: Promise<unknown> = Promise.resolve()
+const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+  const next = last.then(work, work)
+  last = next
+
+  return next
+}
+/** Has him come there from now on, or no more, and says whether the stylesheets could be changed for that. If not, he doesn't come. */
 export async function keepEditor($: EngineInterface, which: InEditor): Promise<boolean> {
   await kept.keep(held($), which)
-  try {
-    return await (which === 'on' ? keepLedge($) : takeLedge($))
-  } catch {
-    return false
-  }
+  const isDone = await inTurn(() => (which === 'on' ? keepLedge($) : takeLedge($))).catch(() => false)
+  if (which === 'on' && !isDone) await kept.keep(held($), 'off')
+
+  return isDone
 }
 
 async function keepUp($: EngineInterface): Promise<void> {
   await lookAtEditor($)
-  if ((await editorNow($)) === 'on') await keepLedge($)
+  await inTurn(async () => (await editorNow($)) === 'on' && keepLedge($))
 }
 /** How often the rules are looked for, in milliseconds. */
 const EVERY = 5 * 60_000

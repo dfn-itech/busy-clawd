@@ -237,15 +237,21 @@ const pathsOf = (shapes: Shapes, ranks: readonly number[], { inks }: Book): stri
 }
 const svgOf = ([, , wide, high]: View, inside: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${wide * 2} ${high * 2}" shape-rendering="crispEdges">${inside}</svg>`
 
-/** One moment alone, as a picture that never moves. */
-export const stillOf = (parts: readonly Part[], view: View): string => {
+const pictureOf = (parts: readonly Part[], view: View): string => {
   const [book, shapes]: [Book, Shapes] = [newBook(), new Map()]
   const cell = cellOf(book, parts, parts.map(String), view)
   const ranks = ranksOf(book, [cell])
   drawOver(shapes, book, [], cell, ranks, new Map(), 0)
 
-  return svgOf(view, pathsOf(shapes, ranks, book))
+  return pathsOf(shapes, ranks, book)
 }
+/** One moment alone, as a picture that never moves. */
+export const stillOf = (parts: readonly Part[], view: View): string => svgOf(view, pictureOf(parts, view))
+/** The same between two films, where whoever asked for less motion sees `calm` all along. */
+export const heldOf = (parts: readonly Part[], calm: readonly Part[], view: View): Film => ({
+  plays: svgOf(view, `<style>.b{display:none}@media(prefers-reduced-motion:reduce){.a{display:none}.b{display:inline}}</style><g class="a">${pictureOf(parts, view)}</g><g class="b">${pictureOf(calm, view)}</g>`),
+  always: stillOf(parts, view),
+})
 
 /** The most characters there may be to one. The app takes 131,072, and none of his own needs all of these. */
 export const MOST = 80_000

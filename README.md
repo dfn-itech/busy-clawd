@@ -162,8 +162,8 @@ Each one is a small file in `~/.claude/busy-clawd`. Send it to a friend, and the
 
 Also in editors made from it, such as Antigravity. He isn't there by himself: type `/clawd on`, and reload the window once if he doesn't show.
 
-- **What that changes:** a mod can't put anything over the conversation there. So he adds a few rules to the end of two stylesheets of the Claude Code extension, `index.css` and `newLook.css`, and keeps each original beside it as `.before-clawd`. An update of the extension comes without them, and he adds them again.
-- **To undo it:** `/clawd off` puts the originals back. Do that before you remove him.
+- **What that changes:** a mod can't put anything over the conversation there. So he adds a few marked rules to the end of two stylesheets of the Claude Code extension, `index.css` and `newLook.css`. An update of the extension comes without them, and he adds them again.
+- **To undo it:** `/clawd off` takes those rules out again, and touches nothing else there. Do that before you remove him.
 - **What's different there:** a right-click does nothing, so type `/clawd` for his wardrobe.
 
 ## Good to know

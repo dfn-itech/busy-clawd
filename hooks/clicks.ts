@@ -168,6 +168,9 @@ export const press = (live: Live, room: number, event: ClientPointerEvent, draw:
   if (helper !== undefined) greetMini(live, helper)
 }
 
+/** The same for a button on him, which nobody can miss: a press of it is always his. */
+export const greetFromButton = (live: Live, room: number, draw: () => readonly Part[]): void => greetHim(live, draw(), isAway(live) ? 0 : room * HELPER_WIDTH)
+
 // ---- How it goes ----
 
 const ease = (p: number): number => (1 - Math.cos(Math.max(0, Math.min(1, p)) * Math.PI)) / 2

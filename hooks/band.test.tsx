@@ -2,13 +2,15 @@ import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { Doing } from '../types'
-import { stretchFrom } from './band'
-import { isGreeting, press } from './clicks'
+import { pieceFrom, stretchFrom } from './band'
+import type { Piece, Stretch } from './band'
+import { greetFromButton, isGreeting } from './clicks'
 import { draw } from './drawing'
-import { MOST } from './film'
+import { heldOf, MOST } from './film'
 import { withLedge, withoutLedge } from './ledge'
 import { begin, hear } from './motion'
 import type { Live } from './motion'
+import { HEIGHT, WIDTH } from './scenes'
 
 const base: Doing = { act: 'idle', task: null, computer: 0, helpers: [], born: 0 }
 const at = (live: Live, room = 0): string => JSON.stringify(draw(live, { room }, false))
@@ -18,24 +20,57 @@ const DOINGS: Record<string, [Doing, number]> = {
   tiny: [{ ...base, act: 'command', task: 'command', helpers: [1, 2], born: 2, tiny: [{ id: 3, of: 2 }, { id: 4, of: 2 }] }, 5],
   crowd: [{ ...base, act: 'code', task: 'code', helpers: [1, 2, 3, 4, 5], born: 5 }, 5],
 }
+/** A stretch, cut into its pieces. */
+const piecesOf = (stretch: Stretch): Piece[] => {
+  const pieces: Piece[] = []
+  for (let from = 0; from < stretch.lives.length - 1; from = pieces.at(-1)?.to ?? 0) pieces.push(pieceFrom(stretch, from, pieces.length + 1))
+
+  return pieces
+}
+const isHeld = ({ film }: Piece): boolean => !film.always.includes('animation')
 for (const [name, [doing, room]] of Object.entries(DOINGS))
-  test(`a stretch of him goes on where the last one ended: ${name}`, () => {
-    const first = stretchFrom(begin(doing), room, 1)
-    const last = first.lives.at(-1)
-    if (last === undefined) throw new Error('no end')
-    const next = stretchFrom(last, room, 2)
-    expect(first.film.always.length <= MOST || first.lives.length === 21).toBe(true)
-    expect(at(next.lives[0] as Live, room)).toBe(at(last, room))
-    // Another name each time, plays once and stays as it ends.
-    expect(first.film.always.includes('@keyframes a1{') && first.film.always.includes('step-end both') && first.film.always.includes('100%{')).toBe(true)
-    expect(next.film.always.includes('@keyframes a2{')).toBe(true)
+  test(`a stretch of him goes on where the last one ended, and is all there in pieces: ${name}`, () => {
+    const stretch = stretchFrom(begin(doing), room)
+    const { shots, lives } = stretch
+    const last = lives.at(-1) as Live
+    expect(at(stretchFrom(last, room).lives[0] as Live, room)).toBe(at(last, room))
+    const pieces = piecesOf(stretch)
+    expect(pieces.at(-1)?.to).toBe(lives.length - 1)
+    pieces.forEach((piece, i) => {
+      const { film, from, to } = piece
+      expect(film.plays.length <= MOST || to - from <= 20).toBe(true)
+      // Each film has a name of its own, plays once and stays as it ends.
+      if (!isHeld(piece)) expect([film.always.includes(`@keyframes a${i + 1}{`), film.always.includes('step-end both')]).toEqual([true, true])
+      else for (let n = from * 3; n < to * 3; n++) expect(shots[n]).toBe(shots[from * 3])
+      // A film ends as he then holds still, so that the next picture may come a little late.
+      const next = pieces[i + 1]
+      if (!isHeld(piece) && next !== undefined && isHeld(next)) expect(shots[to * 3 - 1]).toBe(shots[to * 3])
+    })
   })
+test('at rest he is mostly one picture, which the editor paints only once', () => {
+  let live = begin(base)
+  let [held, all, count] = [0, 0, 0]
+  while (all < 1200) {
+    const stretch = stretchFrom(live, 0)
+    const pieces = piecesOf(stretch)
+    for (const piece of pieces) if (isHeld(piece)) held += piece.to - piece.from
+    all += stretch.lives.length - 1
+    count += pieces.length
+    live = stretch.lives.at(-1) as Live
+  }
+  expect([held / all > 0.6, count / (all / 600) < 40]).toEqual([true, true])
+})
+test('whoever asked for less motion sees the same picture through a whole stretch', () => {
+  const stretch = stretchFrom(begin(base), 0)
+  const calm = heldOf(stretch.calm, stretch.calm, [0, 0, WIDTH, HEIGHT]).plays.split('<g class="b">')[1]
+  for (const piece of piecesOf(stretch)) if (isHeld(piece)) expect(piece.film.plays.split('<g class="b">')[1]).toBe(calm)
+})
 test('left alone he does one thing after another, and then falls asleep', () => {
   let live = begin(base)
   const did = new Set<number>()
   let tenths = 0
-  for (let take = 1; tenths < 3600 && live.scene !== 'sleep'; take++) {
-    const { lives } = stretchFrom(live, 0, take)
+  while (tenths < 3600 && live.scene !== 'sleep') {
+    const { lives } = stretchFrom(live, 0)
     for (const one of lives) if (one.idle !== undefined) did.add(one.idle.which)
     tenths += lives.length - 1
     live = lives.at(-1) as Live
@@ -44,9 +79,9 @@ test('left alone he does one thing after another, and then falls asleep', () => 
 })
 test('a click has him smile, and a copy of him goes on with that', () => {
   const live = begin(base)
-  press(live, 0, { type: 'down', button: 'left', x: 0, y: 0, fine: { x: (12 + 14) / (16 / 3), y: 3 } } as never, () => draw(live, { room: 0 }, false))
+  greetFromButton(live, 0, () => draw(live, { room: 0 }, false))
   expect(isGreeting(live)).toBe(true)
-  expect(stretchFrom(live, 0, 1).lives.some(isGreeting)).toBe(true)
+  expect(stretchFrom(live, 0).lives.some(isGreeting)).toBe(true)
   hear(live, { ...base, act: 'ponder' })
   expect(isGreeting(live)).toBe(true)
 })
@@ -96,9 +131,9 @@ const engine = (on: On, files: Record<string, string> = {}, program = 'C:/bin/cl
 }
 const row = { plugin: 'busy-clawd', component: 'AbovePrompt', requestId: 'site:above-prompt', surface: 'vscode', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 120, scroll: { offset: 0, bodyRows: 20 }, view: {} } } as const
 type Mounted = { find: (query: { type: 'Svg' }) => Promise<{ props: { alt: string; source: string } } | undefined>; press: (query: { type: 'Button'; key: string }) => Promise<unknown> }
-const film = async (ui: Mounted): Promise<{ alt?: string; name?: string }> => {
+const shown = async (ui: Mounted): Promise<{ alt?: string; source?: string }> => {
   const svg = await ui.find({ type: 'Svg' })
-  return { alt: svg?.props.alt, name: /@keyframes (\w+)/.exec(svg?.props.source ?? '')?.[1] }
+  return { alt: svg?.props.alt, source: svg?.props.source }
 }
 /** As it is in the editor, which joins the session a moment later. */
 const START = { cwd: 'C:/x', surface: null, isInteractive: false } as const
@@ -107,17 +142,20 @@ test('in the editor he goes on by himself, and at once when there is something e
   const clock = engine(on)
   await $.session.start(START)
   const ui = (await $.ui.mount(row)) as unknown as Mounted
-  const first = await film(ui)
+  const first = await shown(ui)
   expect(first.alt).toBe('Clawd: idle')
-  await clock.advance(1000)
-  expect((await film(ui)).name).toBe(first.name)
-  await clock.advance(20_000)
-  const second = await film(ui)
-  expect(second.name === first.name).toBe(false)
+  await clock.advance(200)
+  expect((await shown(ui)).source).toBe(first.source)
+  const pictures = new Set([first.source])
+  for (let i = 0; i < 25; i++) {
+    await clock.advance(1000)
+    pictures.add((await shown(ui)).source)
+  }
+  // He does things meanwhile, but not something new every second.
+  expect([pictures.size >= 3, pictures.size <= 20]).toEqual([true, true])
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await clock.advance(50)
-  const third = await film(ui)
-  expect([third.alt, third.name === second.name]).toEqual(['Clawd: ponder', false])
+  expect((await shown(ui)).alt).toBe('Clawd: ponder')
 })
 const NAME = 'anthropic.claude-code-'
 const PROGRAM = `${EXTENSIONS}/${NAME}1/resources/native-binary/claude.exe`
@@ -133,17 +171,22 @@ test('in the editor nobody has him, or anything changed for him, before /clawd o
   const type = async (args: string) => (await $.command.run({ command: 'clawd', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })).text
   const ui = (await $.ui.mount(row)) as unknown as Mounted
   await clock.advance(100)
-  expect([(await film(ui)).alt, files]).toEqual([undefined, { [SHEET]: 'a{}' }])
+  expect([(await shown(ui)).alt, files]).toEqual([undefined, { [SHEET]: 'a{}' }])
   expect((await type('on'))?.includes('/clawd off')).toBe(true)
-  expect([(await film(ui)).alt, files]).toEqual(['Clawd: idle', { [SHEET]: withLedge('a{}'), [`${SHEET}.before-clawd`]: 'a{}' }])
+  expect([(await shown(ui)).alt, files]).toEqual(['Clawd: idle', { [SHEET]: withLedge('a{}') }])
   expect((await type('off'))?.includes('/clawd on')).toBe(true)
-  expect([(await film(ui)).alt, files]).toEqual([undefined, { [SHEET]: 'a{}' }])
+  expect([(await shown(ui)).alt, files]).toEqual([undefined, { [SHEET]: 'a{}' }])
 })
-test('where the stylesheets can not be found he says so', async ($, on) => {
+test('where the stylesheets can not be found he says so, and stays away', async ($, on) => {
   engine(on, {}, PROGRAM, null)
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>nothing</Text>
+  })
   await $.session.start(START)
-  await $.ui.mount(row)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
   expect((await $.command.run({ command: 'clawd', args: 'on', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })).text?.includes('couldn’t')).toBe(true)
+  expect((await shown(ui)).alt).toBe(undefined)
 })
 
 // ---- Where he stands ----
@@ -154,6 +197,8 @@ test('the rules are added once, and take the place of older ones', () => {
   expect(withLedge(once.replace('right:12px', 'right:99px'))).toBe(once)
   expect(once.startsWith('a{b:c}')).toBe(true)
   expect(withoutLedge(once)).toBe('a{b:c}')
+  // Whatever somebody else has added since is left alone.
+  expect(withoutLedge(`${once}d{}`)).toBe('a{b:c}d{}')
 })
 test('every version of the extension gets them, also one that comes later', async ($, on) => {
   const files: Record<string, string> = { [`${EXTENSIONS}/${NAME}1/webview/newLook.css`]: 'a{}', [`${EXTENSIONS}/${NAME}1/webview/index.css`]: 'b{}', [`${EXTENSIONS}/other.thing-1/webview/index.css`]: 'c{}' }
@@ -163,7 +208,6 @@ test('every version of the extension gets them, also one that comes later', asyn
   await clock.advance(1000)
   await ui.unmount()
   expect(files[`${EXTENSIONS}/${NAME}1/webview/newLook.css`]).toBe(withLedge('a{}'))
-  expect(files[`${EXTENSIONS}/${NAME}1/webview/newLook.css.before-clawd`]).toBe('a{}')
   expect(files[`${EXTENSIONS}/${NAME}1/webview/index.css`]).toBe(withLedge('b{}'))
   expect(files[`${EXTENSIONS}/other.thing-1/webview/index.css`]).toBe('c{}')
   files[`${EXTENSIONS}/${NAME}2/webview/newLook.css`] = 'd{}'
@@ -171,5 +215,5 @@ test('every version of the extension gets them, also one that comes later', asyn
   await $.ui.mount(row)
   await clock.advance(10)
   expect(files[`${EXTENSIONS}/${NAME}2/webview/newLook.css`]).toBe(withLedge('d{}'))
-  expect(Object.keys(files).length).toBe(7)
+  expect(Object.keys(files).length).toBe(4)
 })
