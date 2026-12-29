@@ -1,33 +1,42 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { InEditor } from '../types'
-import { holds, keeper, oneOf } from './keeper'
+import { holds, keeper } from './keeper'
 import type { Access } from './keeper'
-import { keepLedge, takeLedge } from './ledge'
+import { homeNow, setLedge } from './ledge'
 
 /**
  * Whether he is there in an editor's chat panel. To stand on the message box there he needs a few rules in the stylesheets of the
- * Claude Code extension, and nobody has those changed without asking for it, with `/clawd on`. `/clawd off` puts them back.
+ * Claude Code extension, and nobody has those changed without asking for it, with `/clawd on`. `/clawd off` takes them out again. That
+ * counts for this one editor, so what is kept is where the extensions of those are that have him.
  */
-export const IN_EDITOR = [
-  ['off', 'Off'],
-  ['on', 'On'],
-] as const
-const editor = atom({ plugin: 'busy-clawd', key: 'editor' } as const, null as InEditor | null)
+type Homes = readonly string[]
+type Step = { home: string; isThere: boolean }
+const editors = atom({ plugin: 'busy-clawd', key: 'editors' } as const, null as Homes | null)
+const homesFrom = (kept: unknown): Homes => (Array.isArray(kept) ? kept.filter(one => typeof one === 'string') : [])
+const kept = keeper<Homes, Step>({
+  from: homesFrom,
+  merge: (all, { home, isThere }) => [...homesFrom(all).filter(one => one !== home), ...(isThere ? [home] : [])],
+})
+function held($: EngineInterface): Access<Homes, Step> {
+  return holds<Homes, Step>($, 'editors', () => read($, editors), latest => update($, editors, latest))
+}
+/** Which of them this one is, once that is known. */
+const thisEditor = atom({ plugin: 'busy-clawd', key: 'thisEditor' } as const, null as string | null)
+async function knowHome($: EngineInterface): Promise<string | undefined> {
+  const home = await homeNow($)
+  if (home !== undefined && (await read($, thisEditor)) !== home) await update($, thisEditor, () => home)
 
-/** Which it is, whatever was kept or sent: only this one word has him there. */
-export const inEditorFrom: (kept: unknown) => InEditor = oneOf<InEditor>(IN_EDITOR)
-const kept = keeper({ from: inEditorFrom })
-function held($: EngineInterface): Access<InEditor> {
-  return holds($, 'editor', () => read($, editor), latest => update($, editor, latest))
+  return home
 }
 
-/** Which it is now. Nobody waits for the store to say: until it does he simply isn't there. */
-export async function editorNow($: EngineInterface): Promise<InEditor> {
-  return kept.soFar(held($))
+/** Whether he is there. Nobody waits for the store, or for where this is: until both are known he simply isn't. */
+export async function isInThisEditor($: EngineInterface): Promise<boolean> {
+  const [all, home] = await Promise.all([kept.soFar(held($)), read($, thisEditor)])
+
+  return home !== null && all.includes(home)
 }
-export async function lookAtEditor($: EngineInterface): Promise<void> {
+export async function lookAtEditors($: EngineInterface): Promise<void> {
   await kept.lookAgain(held($))
 }
 
@@ -39,18 +48,25 @@ const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
 
   return next
 }
-/** Has him come there from now on, or no more, and says whether the stylesheets could be changed for that. If not, he doesn't come. */
-export async function keepEditor($: EngineInterface, which: InEditor): Promise<boolean> {
-  await kept.keep(held($), which)
-  const isDone = await inTurn(() => (which === 'on' ? keepLedge($) : takeLedge($))).catch(() => false)
-  if (which === 'on' && !isDone) await kept.keep(held($), 'off')
+/** Has him come to this editor from now on, or no more, and says whether the stylesheets are as they have to be for that. If he can't come, all is left as it was. */
+export async function keepInEditor($: EngineInterface, isThere: boolean): Promise<boolean> {
+  const home = await knowHome($).catch(() => undefined)
+  if (home === undefined) return false
+  // Sent away he is gone in any case, and before anyone could add the rules again.
+  if (!isThere) await kept.keep(held($), { home, isThere })
+  const isDone = await inTurn(() => setLedge($, home, isThere)).catch(() => false)
+  if (isThere && isDone) await kept.keep(held($), { home, isThere })
+  if (isThere && !isDone) await inTurn(() => setLedge($, home, false)).catch(() => false)
 
   return isDone
 }
 
+/** Has the rules there if he is. Where nobody ever asked for him, not even where this is gets looked up. */
 async function keepUp($: EngineInterface): Promise<void> {
-  await lookAtEditor($)
-  await inTurn(async () => (await editorNow($)) === 'on' && keepLedge($))
+  await lookAtEditors($)
+  if ((await kept.soFar(held($))).length === 0) return
+  const home = await knowHome($)
+  if (home !== undefined) await inTurn(async () => (await isInThisEditor($)) && setLedge($, home, true))
 }
 /** How often the rules are looked for, in milliseconds. */
 const EVERY = 5 * 60_000
@@ -58,7 +74,7 @@ let lookedAt: number | undefined
 /** An update of the extension comes without the rules, so they are looked for now and then. Another session may have sent him away since. */
 export async function lookAtLedge($: EngineInterface): Promise<void> {
   const now = await $.clock.now()
-  if (lookedAt !== undefined && now - lookedAt < EVERY) return
+  if (lookedAt !== undefined && Math.abs(now - lookedAt) < EVERY) return
   lookedAt = now
   // This comes as he is drawn, and nothing can be written meanwhile, so it is done in a moment.
   $.clock.after(1, () => void keepUp($).catch(() => undefined))

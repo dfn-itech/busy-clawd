@@ -67,8 +67,9 @@ export const HERE_AGAIN = 'Clawd is back. Type /clawd off to send him away, or /
 export const SENT_AWAY = 'Clawd is gone from the terminal. Type /clawd on to have him back.'
 /** And in an editor's chat panel. */
 export const ON_THE_BOX =
-  'Clawd now stands on the message box. If he doesn’t show, reload this window. To stand there he needs a few rules at the end of the Claude Code extension’s stylesheets, and puts them back after an update. Type /clawd off to undo all that.'
+  'Clawd now stands on the message box. If he doesn’t show, reload this window. For that he has added a few rules to the end of the Claude Code extension’s stylesheets, and he adds them again after an update. Type /clawd off to take them out.'
+export const NO_BOX = 'Clawd couldn’t come. To stand here he has to add a few rules to the stylesheets of the Claude Code extension, and they can’t be changed.'
 export const OFF_THE_BOX = 'Clawd is gone, and so are his rules in the Claude Code extension’s stylesheets. Type /clawd on to have him back.'
-export const NO_BOX = 'Clawd couldn’t change the stylesheets of the Claude Code extension, which he needs to stand here.'
+export const STILL_THERE = 'Clawd is gone, but some of his rules are still in the Claude Code extension’s stylesheets, as those can’t be changed just now. Without him they do nothing. Type /clawd off to try again.'
 export const TYPE_IT = 'Type /clawd to open Clawd’s wardrobe'
-export const NOWHERE = 'Clawd’s wardrobe can’t be opened here. He is in the desktop app, and in a terminal’s fullscreen layout.'
+export const NOWHERE = 'Clawd’s wardrobe can’t be opened here. He is in the desktop app, in a terminal’s fullscreen layout, and in VS Code’s chat panel.'

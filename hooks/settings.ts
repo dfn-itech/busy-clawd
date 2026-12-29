@@ -7,7 +7,7 @@ import { COMPANY, companyNow, keepCompany, lookAtCompany } from './company'
 import { dialsNow, lookAtDials, setDial } from './dialled'
 import { DIAL_IDS, DIALS, setTo } from './dials'
 import type { DialId, Is } from './dials'
-import { lookAtEditor } from './editor'
+import { lookAtEditors } from './editor'
 import { FULLSCREEN, fullscreenNow, keepFullscreen, lookAtFullscreen } from './fullscreen'
 import { startSession } from './keeper'
 import { keepMovement, lookAtMovement, MOVEMENT, movementNow } from './movement'
@@ -169,7 +169,7 @@ export async function settingsNow($: EngineInterface, isTerminal: boolean): Prom
 }
 /** Takes over whatever was picked, in this session or another: what they wear, what is ticked, and every setting. And whatever somebody made themselves by now. */
 export async function lookAtPicked($: EngineInterface): Promise<void> {
-  const all = [lookAgain($), ...settings($).flatMap(({ look }) => look?.() ?? []), lookAtDials($), lookAtChoices($), lookAtOwn($), lookAtEditor($)]
+  const all = [lookAgain($), ...settings($).flatMap(({ look }) => look?.() ?? []), lookAtDials($), lookAtChoices($), lookAtOwn($), lookAtEditors($)]
   await Promise.all(all.map(looking => looking.catch(() => undefined)))
 }
 /** The same as a session starts, also after a reload: what was picked just before that may not have been put away yet. */

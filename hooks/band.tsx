@@ -9,7 +9,7 @@ import { companyNow } from './company'
 import { dialsNow } from './dialled'
 import { sizeOf } from './dials'
 import { draw } from './drawing'
-import { editorNow } from './editor'
+import { isInThisEditor } from './editor'
 import { arrives } from './entrance'
 import { filmOf, heldOf, MOST } from './film'
 import type { Film, View } from './film'
@@ -129,13 +129,10 @@ function filmNow($: EngineInterface, wants: Wants, fits: number, now: number, ar
   const was = nowOn(now)
   const room = (was?.helpers.length ?? 0) === 0 && doing.helpers.length === 0 ? 0 : fits
   const key = JSON.stringify([wants, room])
-  const isSame = on !== undefined && on.key === key && !isClicked
-  if (on !== undefined && isSame && now < on.since + on.piece.to * TICK_MS) return { ...on.piece, room: on.stretch.room }
-  if (on !== undefined && isSame && on.piece.to < on.stretch.lives.length - 1) {
-    const from = on.piece.to
-    // It may be a little late by now. He was as the last piece ended all that time, so he goes on from there.
-    on = { ...on, piece: pieceFrom(on.stretch, from, (takes += 1)), since: now - from * TICK_MS }
-  } else {
+  // The clock was set back: the piece that is on counts from now.
+  if (on !== undefined && now < on.since + on.piece.from * TICK_MS) on = { ...on, since: now - on.piece.from * TICK_MS }
+  const isOver = on !== undefined && now >= on.since + on.piece.to * TICK_MS
+  if (on === undefined || on.key !== key || isClicked || (isOver && on.piece.to === on.stretch.lives.length - 1)) {
     const live = was === undefined ? begin(doing, everyone, arrival, most, chosen, now, dials) : carry(was)
     live.now = now
     if (was !== undefined) {
@@ -149,6 +146,10 @@ function filmNow($: EngineInterface, wants: Wants, fits: number, now: number, ar
     isClicked = false
     const stretch = stretchFrom(live, room)
     on = { stretch, piece: pieceFrom(stretch, 0, (takes += 1)), key, since: now }
+  } else if (isOver) {
+    const from = on.piece.to
+    // It may be a little late by now. He was as the last piece ended all that time, so he goes on from there.
+    on = { ...on, piece: pieceFrom(on.stretch, from, (takes += 1)), since: now - from * TICK_MS }
   }
   timer?.cancel()
   timer = $.clock.after(Math.max(1, on.since + on.piece.to * TICK_MS - now), () => lookAgain($))
@@ -157,7 +158,7 @@ function filmNow($: EngineInterface, wants: Wants, fits: number, now: number, ar
 }
 
 export async function inEditor($: EngineInterface, e: RenderInput<'AbovePrompt', 'vscode'>): Promise<RenderElement | undefined> {
-  if (e.props.hasSurvey || (await editorNow($)) === 'off') return undefined
+  if (e.props.hasSurvey || !(await isInThisEditor($))) return undefined
   await read($, again)
   const [doing, worn, movement, most, chosen, dials] = await Promise.all([doingNow($), wornNow($), movementNow($), companyNow($), chosenNow($), dialsNow($)])
   const dressed = await ownFor($, worn, chosen)

@@ -11,6 +11,7 @@ import { withLedge, withoutLedge } from './ledge'
 import { begin, hear } from './motion'
 import type { Live } from './motion'
 import { HEIGHT, WIDTH } from './scenes'
+import { NO_BOX, OFF_THE_BOX, ON_THE_BOX, STILL_THERE } from './terminal'
 
 const base: Doing = { act: 'idle', task: null, computer: 0, helpers: [], born: 0 }
 const at = (live: Live, room = 0): string => JSON.stringify(draw(live, { room }, false))
@@ -88,44 +89,63 @@ test('a click has him smile, and a copy of him goes on with that', () => {
 
 // ---- In the band ----
 
-const EXTENSIONS = 'C:/e'
-const engine = (on: On, files: Record<string, string> = {}, program = 'C:/bin/claude.exe', picked: 'on' | null = 'on') => {
-  const kept = new Map<string, unknown>(picked === null ? [] : [['editor', picked]])
-  const clock = mock.clock(on, { now: 1_000_000 })
+const HOME = 'C:/e'
+const PROGRAM = `${HOME}/anthropic.claude-code-1/resources/native-binary/claude.exe`
+const sheetOf = (version: number, name = 'newLook'): string => `${HOME}/anthropic.claude-code-${version}/webview/${name}.css`
+/** What there is around him: the files, those of them that can't be changed, in which editors he is, how far the clock was set back, and what a program says that is started. */
+type Around = { files: Record<string, string>; locked: Set<string>; editors: readonly string[]; back: number; says: (argv: readonly string[]) => string | undefined }
+const around = (some: Partial<Around> = {}): Around => ({ files: { [sheetOf(1)]: 'a{}' }, locked: new Set(), editors: [HOME], back: 0, says: ([program]) => (program === 'powershell.exe' ? `${PROGRAM}\r\n` : undefined), ...some })
+const engine = (on: On, it: Around) => {
+  const kept = new Map<string, unknown>([['editors', it.editors]])
+  // Its waits go on, but it may tell another time.
+  const onClock = ((event: string, ...rest: unknown[]) => (event === 'clock.now' ? on('clock.now', () => ({ value: clock.now() - it.back }) as never) : (on as (...all: unknown[]) => unknown)(event, ...rest))) as On
+  const clock = mock.clock(onClock, { now: 1_000_000 })
   on('process.hookEnv', () => ({ value: { CLAUDE_PID: '12' } }) as never)
-  on('process.run', (_, e) => ({ value: { exitCode: 0, stdout: e.argv.join(' ').includes('12') ? `${program}\r\n` : '', stderr: '' } }) as never)
+  on('process.run', (_, e) => {
+    const stdout = it.says(e.argv)
+    if (stdout === undefined) throw new Error('no such program')
+    return { value: { exitCode: 0, stdout, stderr: '' } } as never
+  })
   on('agent.list', () => ({ value: [] }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.get', (_, e) => ({ value: kept.get(e.key), ...(e.isVersioned === true && { version: 1 }) }) as never)
   on('store.set', (_, e) => {
     kept.set(e.key, e.value)
-    return { value: undefined }
+    return { value: undefined, isSet: true, version: 1 } as never
   })
   const plain = (path: string): string => path.replace(/\\/g, '/')
-  on('fs.exists', (_, e) => ({ value: plain(e.path) in files }) as never)
-  on('fs.stat', (_, e) => ({ value: { size: files[plain(e.path)]?.length ?? 0, kind: 'file' } }) as never)
-  on('fs.list', () => ({ value: [...new Set(Object.keys(files).map(path => path.split('/')[2]))].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) }) as never)
+  on('fs.exists', (_, e) => ({ value: plain(e.path) in it.files }) as never)
+  on('fs.stat', (_, e) => ({ value: { size: it.files[plain(e.path)]?.length ?? 0, kind: 'file' } }) as never)
+  on('fs.list', (_, e) => {
+    const inside = Object.keys(it.files).filter(path => path.startsWith(`${plain(e.path)}/`))
+    return { value: [...new Set(inside.map(path => path.slice(plain(e.path).length + 1).split('/')[0]))].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })) } as never
+  })
   on('fs.read', (_, e) => {
-    const all = files[plain(e.path)] ?? ''
+    const all = it.files[plain(e.path)] ?? ''
     const { offset = 0, length = all.length } = e as { offset?: number; length?: number }
     return { value: all.slice(offset, offset + length) } as never
   })
   on('fs.write', (_, e) => {
-    files[plain(e.path)] = e.text
+    it.files[plain(e.path)] = e.text
     return { value: undefined } as never
   })
-  on('fs.copy' as never, ((_: unknown, e: { from: string; to: string }) => {
-    files[plain(e.to)] = files[plain(e.from)] ?? ''
-    return { value: undefined }
-  }) as never)
-  on('fs.rename' as never, ((_: unknown, e: { from: string; to: string }) => {
-    files[plain(e.to)] = files[plain(e.from)] ?? ''
-    delete files[plain(e.from)]
-    return { value: undefined }
-  }) as never)
+  on('fs.remove', (_, e) => {
+    delete it.files[plain(e.path)]
+    return { value: undefined } as never
+  })
+  on('fs.rename', (_, e) => {
+    if (it.locked.has(plain(e.to))) throw new Error('EBUSY')
+    it.files[plain(e.to)] = it.files[plain(e.from)] ?? ''
+    delete it.files[plain(e.from)]
+    return { value: undefined } as never
+  })
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>nothing</Text>
+  })
 
   return clock
 }
@@ -138,59 +158,111 @@ const shown = async (ui: Mounted): Promise<{ alt?: string; source?: string }> =>
 /** As it is in the editor, which joins the session a moment later. */
 const START = { cwd: 'C:/x', surface: null, isInteractive: false } as const
 
+const typed = (args: string) => ({ command: 'clawd', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } }) as const
+
 test('in the editor he goes on by himself, and at once when there is something else to do', async ($, on) => {
-  const clock = engine(on)
+  const clock = engine(on, around())
   await $.session.start(START)
   const ui = (await $.ui.mount(row)) as unknown as Mounted
+  await clock.advance(100)
   const first = await shown(ui)
   expect(first.alt).toBe('Clawd: idle')
   await clock.advance(200)
   expect((await shown(ui)).source).toBe(first.source)
   const pictures = new Set([first.source])
-  for (let i = 0; i < 25; i++) {
-    await clock.advance(1000)
+  for (let i = 0; i < 200; i++) {
+    await clock.advance(100)
     pictures.add((await shown(ui)).source)
   }
-  // He does things meanwhile, but not something new every second.
-  expect([pictures.size >= 3, pictures.size <= 20]).toEqual([true, true])
+  // He blinks every few seconds, but there isn't something new all the time.
+  expect([pictures.size >= 3, pictures.size <= 40]).toEqual([true, true])
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await clock.advance(50)
   expect((await shown(ui)).alt).toBe('Clawd: ponder')
 })
-const NAME = 'anthropic.claude-code-'
-const PROGRAM = `${EXTENSIONS}/${NAME}1/resources/native-binary/claude.exe`
-const SHEET = `${EXTENSIONS}/${NAME}1/webview/newLook.css`
-test('in the editor nobody has him, or anything changed for him, before /clawd on, and /clawd off undoes it all', async ($, on) => {
-  const files: Record<string, string> = { [SHEET]: 'a{}' }
-  const clock = engine(on, files, PROGRAM, null)
-  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>nothing</Text>
-  })
-  await $.session.start(START)
-  const type = async (args: string) => (await $.command.run({ command: 'clawd', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })).text
-  const ui = (await $.ui.mount(row)) as unknown as Mounted
-  await clock.advance(100)
-  expect([(await shown(ui)).alt, files]).toEqual([undefined, { [SHEET]: 'a{}' }])
-  expect((await type('on'))?.includes('/clawd off')).toBe(true)
-  expect([(await shown(ui)).alt, files]).toEqual(['Clawd: idle', { [SHEET]: withLedge('a{}') }])
-  expect((await type('off'))?.includes('/clawd on')).toBe(true)
-  expect([(await shown(ui)).alt, files]).toEqual([undefined, { [SHEET]: 'a{}' }])
-})
-test('where the stylesheets can not be found he says so, and stays away', async ($, on) => {
-  engine(on, {}, PROGRAM, null)
-  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
-    const { Text } = $.ui.resolve(e)
-    return <Text>nothing</Text>
-  })
+test('he goes on if the clock is set back', async ($, on) => {
+  const it = around()
+  const clock = engine(on, it)
   await $.session.start(START)
   const ui = (await $.ui.mount(row)) as unknown as Mounted
-  expect((await $.command.run({ command: 'clawd', args: 'on', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } })).text?.includes('couldn’t')).toBe(true)
-  expect((await shown(ui)).alt).toBe(undefined)
+  await clock.advance(5000)
+  it.back = 3_600_000
+  const pictures = new Set<string | undefined>()
+  for (let i = 0; i < 150; i++) {
+    await clock.advance(100)
+    pictures.add((await shown(ui)).source)
+  }
+  expect(pictures.size >= 2).toBe(true)
 })
 
 // ---- Where he stands ----
 
+test('nobody has him in the editor, or anything looked up or changed for him, before /clawd on, and /clawd off undoes it all', async ($, on) => {
+  let asked = 0
+  const it = around({ editors: [] })
+  const { says } = it
+  const clock = engine(on, Object.assign(it, { says: (argv: readonly string[]) => ((asked += 1), says(argv)) }))
+  await $.session.start(START)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  await clock.advance(100)
+  expect([(await shown(ui)).alt, it.files, asked]).toEqual([undefined, { [sheetOf(1)]: 'a{}' }, 0])
+  expect((await $.command.run(typed('on'))).text).toBe(ON_THE_BOX)
+  expect([(await shown(ui)).alt, it.files]).toEqual(['Clawd: idle', { [sheetOf(1)]: withLedge('a{}') }])
+  expect((await $.command.run(typed('off'))).text).toBe(OFF_THE_BOX)
+  expect([(await shown(ui)).alt, it.files]).toEqual([undefined, { [sheetOf(1)]: 'a{}' }])
+})
+test('that he was asked into another editor counts for that one alone', async ($, on) => {
+  const it = around({ editors: ['C:/other'] })
+  const clock = engine(on, it)
+  await $.session.start(START)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  await clock.advance(100)
+  expect([(await shown(ui)).alt, it.files]).toEqual([undefined, { [sheetOf(1)]: 'a{}' }])
+})
+test('if one stylesheet can not be changed he says so, stays away and leaves nothing behind', async ($, on) => {
+  const it = around({ editors: [], files: { [sheetOf(1)]: 'a{}', [sheetOf(2)]: 'b{}' }, locked: new Set([sheetOf(2)]) })
+  engine(on, it)
+  await $.session.start(START)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  expect((await $.command.run(typed('on'))).text).toBe(NO_BOX)
+  expect([(await shown(ui)).alt, it.files]).toEqual([undefined, { [sheetOf(1)]: 'a{}', [sheetOf(2)]: 'b{}' }])
+})
+test('sent away while one is locked he goes, takes out what he can, says what is left and can be told again', async ($, on) => {
+  const it = around({ files: { [sheetOf(1)]: withLedge('a{}'), [sheetOf(2)]: withLedge('b{}') }, locked: new Set([sheetOf(1)]) })
+  const clock = engine(on, it)
+  await $.session.start(START)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  await clock.advance(100)
+  expect((await shown(ui)).alt).toBe('Clawd: idle')
+  expect((await $.command.run(typed('off'))).text).toBe(STILL_THERE)
+  expect([(await shown(ui)).alt, it.files]).toEqual([undefined, { [sheetOf(1)]: withLedge('a{}'), [sheetOf(2)]: 'b{}' }])
+  it.locked.clear()
+  expect((await $.command.run(typed('off'))).text).toBe(OFF_THE_BOX)
+  expect(it.files[sheetOf(1)]).toBe('a{}')
+})
+test('where the extension can not be found he says so, and stays away', async ($, on) => {
+  engine(on, around({ editors: [], says: () => undefined }))
+  await $.session.start(START)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  expect((await $.command.run(typed('on'))).text).toBe(NO_BOX)
+  expect((await shown(ui)).alt).toBe(undefined)
+})
+for (const program of ['readlink', 'ps'])
+  test(`without PowerShell it is found with ${program}`, async ($, on) => {
+    const it = around({ editors: [], says: ([one]) => (one === program ? `${PROGRAM}\n` : undefined) })
+    engine(on, it)
+    await $.session.start(START)
+    await $.ui.mount(row)
+    expect((await $.command.run(typed('on'))).text).toBe(ON_THE_BOX)
+  })
+test('PowerShell is told to write a folder such as José as it is', async ($, on) => {
+  const command: string[] = []
+  engine(on, around({ editors: [], says: argv => (command.push(...argv), undefined) }))
+  await $.session.start(START)
+  await $.ui.mount(row)
+  await $.command.run(typed('on'))
+  expect(command.find(word => word.includes('Get-Process'))?.startsWith('[Console]::OutputEncoding=[Text.Encoding]::UTF8;')).toBe(true)
+})
 test('the rules are added once, and take the place of older ones', () => {
   const once = withLedge('a{b:c}')
   expect(withLedge(once)).toBe(once)
@@ -201,19 +273,17 @@ test('the rules are added once, and take the place of older ones', () => {
   expect(withoutLedge(`${once}d{}`)).toBe('a{b:c}d{}')
 })
 test('every version of the extension gets them, also one that comes later', async ($, on) => {
-  const files: Record<string, string> = { [`${EXTENSIONS}/${NAME}1/webview/newLook.css`]: 'a{}', [`${EXTENSIONS}/${NAME}1/webview/index.css`]: 'b{}', [`${EXTENSIONS}/other.thing-1/webview/index.css`]: 'c{}' }
-  const clock = engine(on, files, `${EXTENSIONS}/${NAME}1/resources/native-binary/claude.exe`)
+  const other = `${HOME}/other.thing-1/webview/index.css`
+  const it = around({ files: { [sheetOf(1)]: 'a{}', [sheetOf(1, 'index')]: 'b{}', [other]: 'c{}' } })
+  const clock = engine(on, it)
   await $.session.start(START)
   const ui = await $.ui.mount(row)
   await clock.advance(1000)
   await ui.unmount()
-  expect(files[`${EXTENSIONS}/${NAME}1/webview/newLook.css`]).toBe(withLedge('a{}'))
-  expect(files[`${EXTENSIONS}/${NAME}1/webview/index.css`]).toBe(withLedge('b{}'))
-  expect(files[`${EXTENSIONS}/other.thing-1/webview/index.css`]).toBe('c{}')
-  files[`${EXTENSIONS}/${NAME}2/webview/newLook.css`] = 'd{}'
+  expect(it.files).toEqual({ [sheetOf(1)]: withLedge('a{}'), [sheetOf(1, 'index')]: withLedge('b{}'), [other]: 'c{}' })
+  it.files[sheetOf(2)] = 'd{}'
   await clock.advance(6 * 60_000)
   await $.ui.mount(row)
   await clock.advance(10)
-  expect(files[`${EXTENSIONS}/${NAME}2/webview/newLook.css`]).toBe(withLedge('d{}'))
-  expect(Object.keys(files).length).toBe(4)
+  expect(it.files[sheetOf(2)]).toBe(withLedge('d{}'))
 })

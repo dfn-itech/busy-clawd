@@ -1,6 +1,6 @@
 # busy-clawd
 
-A small Clawd who stands on Claude Code's message box and acts out what Claude is doing, in the desktop app and in the terminal. Nothing else about Claude Code changes.
+A small Clawd who stands on Claude Code's message box and acts out what Claude is doing, in the desktop app and in the terminal, and in VS Code's chat panel if you ask him to. Nothing else about Claude Code changes, but for [a few rules in VS Code](#in-vs-codes-chat-panel).
 
 ![Clawd thinks, edits code, writes a reply, works beside three helpers, sends one a paper plane and celebrates](docs/response.gif)
 
@@ -160,9 +160,9 @@ Each one is a small file in `~/.claude/busy-clawd`. Send it to a friend, and the
 
 ## In VS Code's chat panel
 
-Also in editors made from it, such as Antigravity. He isn't there by himself: type `/clawd on`, and reload the window once if he doesn't show.
+Also in editors made from it, such as Antigravity. He isn't there by himself: type `/clawd on`, and reload the window once if he doesn't show. That counts for the editor you type it in, and for no other.
 
-- **What that changes:** a mod can't put anything over the conversation there. So he adds a few marked rules to the end of two stylesheets of the Claude Code extension, `index.css` and `newLook.css`. An update of the extension comes without them, and he adds them again.
+- **What that changes:** a mod can't put anything over the conversation there. So he adds a few marked rules to the end of two stylesheets of the Claude Code extension, `index.css` and `newLook.css`, in every version of it that this editor has. An update comes without them, and he adds them again. They also hide the extension's own Clawd, who would stand in the same place before the first message.
 - **To undo it:** `/clawd off` takes those rules out again, and touches nothing else there. Do that before you remove him.
 - **What's different there:** a right-click does nothing, so type `/clawd` for his wardrobe.
 
@@ -174,7 +174,7 @@ Also in editors made from it, such as Antigravity. He isn't there by himself: ty
 
 ## Privacy
 
-He sees **what kind** of thing Claude is doing, never what you or Claude write. The only files he opens are the costumes and animations you made yourself. He uses no network and has no dependencies. Between sessions he only keeps what you chose in his wardrobe, and what he did last, so that he doesn't repeat himself.
+He sees **what kind** of thing Claude is doing, never what you or Claude write. The only files he opens are the costumes and animations you made yourself and, once you ask him into VS Code, two stylesheets of the Claude Code extension there. He uses no network and has no dependencies. Between sessions he only keeps what you chose in his wardrobe, and what he did last, so that he doesn't repeat himself.
 
 <details>
 <summary><b>Exactly what he uses</b></summary>
@@ -200,7 +200,7 @@ Mods run code with your permissions, so here is the whole list:
 - how many loops and reminders are waiting when a response ends, and which of them come again. What they say comes along with that, and is never looked at
 - in a terminal: the working word beside Claude Code's spinner, such as `Noodling`, the name your terminal gives itself (`TERM`, `TERM_PROGRAM` and `VTE_VERSION`), whether colors are turned off there (`NO_COLOR` and `FORCE_COLOR`), where there is something above the message box, but never what it says, and, when you type `/clawd`, whether screen reader mode is on
 - in a terminal or VS Code: whether `on` or `off` comes after `/clawd`
-- in VS Code, and only once you typed `/clawd on` there: where the Claude Code extension is, for which he asks your computer which program this session runs, and its two stylesheets, which he changes as said above. He looks at the end of them again every five minutes at most
+- in VS Code, and only once you typed `/clawd on` there: where the Claude Code extension is, and its two stylesheets, which he changes as said above. He looks at the end of them again every five minutes at most. To find the extension he has your computer say once in a session which program it runs, with `powershell.exe` on Windows, `readlink` on Linux and `ps` on a Mac. He saves the folder that the extension is in, on this computer only
 - in a terminal's classic layout: how large the window is, and that `/exit`, `/quit` or `/tui` is about to run, so that he is off the screen first. If you turned him on there, also whether screen reader mode or a survey is on, and which other mods have something above the message box
 - only if you ticked it under **Experimental**, and not before:
   - for the pile: how many tokens the conversation has, and at how many Claude Code compacts it. That comes in a list of what takes up how much of it, of which he looks at nothing else
@@ -297,6 +297,7 @@ claude plugin test .                  # all his tests, in a few minutes
 | `hooks/style.ts` | what he is made of in a terminal |
 | `hooks/spent.ts`, `nap.ts`, `bar.ts`, `usage.ts` | out of usage: the three things he does, the clock, and waking up |
 | `hooks/clawd.tsx` | draws each frame and hears clicks |
+| `hooks/drawing.ts` | the picture of him as he is just now, for that and for a film of him |
 | `hooks/cells.ts` | turns a frame into characters for the terminal |
 | `hooks/terminal.ts` | which look goes with which terminal |
 | `hooks/perch.ts` | what he stands on there |

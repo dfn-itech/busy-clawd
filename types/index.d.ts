@@ -153,8 +153,6 @@ export type Movement = 'system' | 'always'
 export type Classic = 'off' | 'on'
 /** Whether he is there in a terminal's fullscreen layout. */
 export type Fullscreen = 'on' | 'off'
-/** The same for an editor's chat panel. */
-export type InEditor = 'off' | 'on'
 export type Visit = 'gone' | 'here' | 'leaving'
 /** What he is to be made of in a terminal, or `auto` for whatever goes with that. */
 export type Material = 'auto' | 'blocks' | 'quarters'
@@ -179,8 +177,9 @@ declare module 'claude-code' {
       movement: Movement | null
       /** Whether he is there in a terminal's fullscreen layout. */
       fullscreen: Fullscreen | null
-      /** Whether he is there in an editor's chat panel. */
-      editor: InEditor | null
+      /** Where the extensions of the editors are that have him in their chat panel, and which of them this is. */
+      editors: readonly string[] | null
+      thisEditor: string | null
       classic: Classic | null
       visit: Visit
       style: Material | null

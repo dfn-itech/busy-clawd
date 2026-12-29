@@ -43,14 +43,13 @@ export const withoutLedge = (sheet: string): string => {
 export const withLedge = (sheet: string): string => withoutLedge(sheet) + ADDED
 /**
  * How to ask for the program that a process runs, by its number. A session isn't told its own, and a home may hold several editors, each with
- * an extension of its own. The first that works is taken: Windows, Linux, the Mac.
+ * an extension of its own. The first that works is taken: Windows, which has to be told to write names such as José in UTF-8, Linux, the Mac.
  */
 const askFor = (pid: string): string[][] => [
-  ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).Path`],
+  ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8;(Get-Process -Id ${pid}).Path`],
   ['readlink', `/proc/${pid}/exe`],
   ['ps', '-o', 'comm=', '-p', pid],
 ]
-/** The folder with the extensions of this editor, or nothing if this session wasn't started by one of them. */
 async function findHome($: EngineInterface): Promise<string | undefined> {
   const { CLAUDE_PID: pid = '' } = await $.process.hookEnv()
   if (!/^\d+$/.test(pid)) return undefined
@@ -62,50 +61,55 @@ async function findHome($: EngineInterface): Promise<string | undefined> {
 
   return undefined
 }
-/** That, once it is known. */
 let home: string | undefined
-/** Where the stylesheets are, of this extension and of every other version of it beside that. */
-async function versions($: EngineInterface): Promise<string[]> {
+/** The folder with the extensions of this editor, or nothing if this session wasn't started by one of them. It is only asked for until it is known. */
+export async function homeNow($: EngineInterface): Promise<string | undefined> {
   home ??= await findHome($)
-  const folder = home
-  if (folder === undefined) return []
 
-  return (await $.fs.list(folder)).filter(one => one.kind === 'dir' && one.name.startsWith('anthropic.claude-code-')).map(one => `${folder}/${one.name}/webview`)
+  return home
 }
-/** Those of the stylesheets that are there. */
-async function sheets($: EngineInterface): Promise<string[]> {
-  const all = (await versions($)).flatMap(at => SHEETS.map(name => `${at}/${name}`))
+/** The stylesheets in there that are to be changed: of this extension, and of every other version of it. */
+async function sheets($: EngineInterface, folder: string): Promise<string[]> {
+  const versions = (await $.fs.list(folder)).filter(one => one.kind === 'dir' && one.name.startsWith('anthropic.claude-code-'))
+  const all = versions.flatMap(({ name }) => SHEETS.map(sheet => `${folder}/${name}/webview/${sheet}`))
   const areThere = await Promise.all(all.map(path => $.fs.exists(path)))
 
   return all.filter((_, i) => areThere[i])
 }
-/** Has it say something else. That is written beside it and put in its place at once, so that no window ever loads half of it. */
+/** Has one say something else. That is written beside it and put in its place at once, so that no window ever loads half of it. */
 async function replace($: EngineInterface, path: string, sheet: string): Promise<void> {
   const fresh = `${path}.${Math.random().toString(36).slice(2)}`
-  await $.fs.write(fresh, sheet)
-  await $.fs.rename(fresh, path)
-}
-/**
- * Adds them wherever they are missing, and says whether there was any place for them. As much is read of each stylesheet as they take, and
- * all of it only if they aren't there.
- */
-export async function keepLedge($: EngineInterface): Promise<boolean> {
-  const all = await sheets($)
-  for (const path of all) {
-    const { size } = await $.fs.stat(path)
-    if ((await $.fs.read(path, { offset: Math.max(0, size - ADDED.length), length: ADDED.length })) === ADDED) continue
-    await replace($, path, withLedge(await $.fs.read(path)))
+  try {
+    await $.fs.write(fresh, sheet)
+    await $.fs.rename(fresh, path)
+  } catch (error) {
+    await $.fs.remove(fresh).catch(() => undefined)
+    throw error
   }
-
-  return all.length > 0
+}
+/** Adds them where they are missing. As much is read as they take, and all of it only if they aren't there. */
+async function add($: EngineInterface, path: string): Promise<void> {
+  const { size } = await $.fs.stat(path)
+  if ((await $.fs.read(path, { offset: Math.max(0, size - ADDED.length), length: ADDED.length })) === ADDED) return
+  await replace($, path, withLedge(await $.fs.read(path)))
 }
 /** Takes them out again, and nothing else: whatever is there besides stays as it is. */
-export async function takeLedge($: EngineInterface): Promise<boolean> {
-  const all = await sheets($)
+async function remove($: EngineInterface, path: string): Promise<void> {
+  const sheet = await $.fs.read(path)
+  if (withoutLedge(sheet) !== sheet) await replace($, path, withoutLedge(sheet))
+}
+/** Has the rules in all stylesheets there, or in none, and says whether that is so now. One that can't be changed keeps nobody from the others. */
+export async function setLedge($: EngineInterface, folder: string, isThere: boolean): Promise<boolean> {
+  const all = await sheets($, folder)
+  let done = 0
   for (const path of all) {
-    const sheet = await $.fs.read(path)
-    if (withoutLedge(sheet) !== sheet) await replace($, path, withoutLedge(sheet))
+    try {
+      await (isThere ? add($, path) : remove($, path))
+      done += 1
+    } catch {
+      // It is locked, or not ours to change. That is what the answer is for.
+    }
   }
 
-  return all.length > 0
+  return all.length > 0 && done === all.length
 }
