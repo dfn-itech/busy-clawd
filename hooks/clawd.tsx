@@ -5,6 +5,7 @@ import { ACROSS, cells, columnsFor, DOWN, inked, marginFor, ROWS } from './cells
 import type { Style } from './cells'
 import { greet, isGreeting, press, step, typing } from './clicks'
 import { sizeOf } from './dials'
+import { draw } from './drawing'
 import { lookout } from './lookout'
 import { begin, betweenOf, dropOf, FRAME_MS, FRAMES_PER_TICK, goOnMoving, hear, idleOf, isMoving, isSwarming, isTypingAway, move, putsOffArriving, setDials, stillOf, stillTimeOf, tick, timekeeper, timeOf } from './motion'
 import type { Live } from './motion'
@@ -26,17 +27,6 @@ type View = { room: number; style?: Style | undefined; isPlain?: boolean | undef
 /** Whether he is to hold still, because less motion was asked for and nobody picked that he moves all the same. */
 const holdsStill = ({ isMotionReduced }: { readonly isMotionReduced: boolean }, { moves }: View): boolean => isMotionReduced && moves !== true
 type Props = Doing & View & { most?: number; everyone?: Everyone; arrives?: number; chosen?: Chosen; dials?: Dials }
-
-const draw = (live: Live, { room, style }: View, isStill: boolean): Part[] => {
-  paint.isCoarse = style !== undefined
-  paint.isCoarsest = style === 'quarters'
-  const shown = isStill && live.shown !== undefined ? { ...live.shown, t: live.shown.act === 'zeds' ? STILL_PAGE : stillPage(live.shown.act), ...(live.shown.red !== undefined && { red: STILL_RED }) } : live.shown
-  const helpers = isStill ? live.helpers.map(helper => ({ ...helper, age: 60, isBlinking: false, ...(helper.leaving !== undefined && { leaving: helper.cut === undefined ? JUMP : 3 }) })) : typing(live)
-  greet(live, isStill)
-  const between = isStill ? stillOf(live) : betweenOf(live)
-
-  return frame(live.scene, isStill ? stillTimeOf(live) : timeOf(live), live.computer, shown, { helpers, room, most: live.most, swarm: live.swarm, tiny: isStill ? live.tiny.map(one => ({ ...one, age: 60, isBlinking: false, ...(one.leaving !== undefined && { leaving: TINY_HOPS }) })) : live.tiny }, dropOf(live), isStill ? undefined : idleOf(live), !isStill && live.lids.shut > 0, between)
-}
 
 /** How far he comes up from behind the message box in a frame, or goes down there, where he only comes by. */
 const RISES = 6

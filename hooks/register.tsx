@@ -2,8 +2,10 @@ import type { EngineInterface, On, Register } from 'claude-code'
 
 import { actForTool, FOLLOWED, STARTS_AGENTS, TO_SESSION } from './acts'
 import type { JobKind } from './aside'
+import { inEditor } from './band'
 import { isTried } from './choices'
 import { classicNow, goFirst, keepClassic } from './classic'
+import { keepEditor, lookAtLedge } from './editor'
 import { lookAtLastArrival } from './entrance'
 import { comeBack, fall, isComingBack } from './falls'
 import { keepFullscreen } from './fullscreen'
@@ -14,7 +16,7 @@ import { handOver, hearOwn } from './own'
 import { carryOn } from './places'
 import { lookAtFirst, lookAtPicked } from './settings'
 import { abovePrompt, besidePrompt, hisRowLast, isReadOut } from './spots'
-import { COMES, HERE_AGAIN, NO_PLACE, NOWHERE, READ_OUT, SENT_AWAY, STAYS_AWAY, terminal, TYPE_IT } from './terminal'
+import { COMES, HERE_AGAIN, NO_BOX, NO_PLACE, NOWHERE, OFF_THE_BOX, ON_THE_BOX, READ_OUT, SENT_AWAY, STAYS_AWAY, terminal, TYPE_IT } from './terminal'
 import { lookAtLast } from './usage'
 import { hangWardrobe, openWardrobe } from './window'
 
@@ -64,6 +66,8 @@ const NO_ENTRY: readonly string[] = ['authentication_failed', 'oauth_org_not_all
 
 /** `/clawd`, which opens his wardrobe at once, whatever Claude is doing. He gets by without it, if it can't be had: someone may have a command of their own by that name. */
 let hasCommand = false
+/** Whether this is an editor's chat panel, where he is only if somebody asked for him. */
+let isInEditor = false
 async function addCommand($: EngineInterface): Promise<void> {
   await $.command.register({ name: 'clawd', description: 'Open Clawd’s wardrobe', immediate: true })
   hasCommand = true
@@ -85,6 +89,15 @@ async function answerInFullscreen($: EngineInterface, typed: string): Promise<st
   await keepFullscreen($, word)
 
   return word === 'on' ? HERE_AGAIN : SENT_AWAY
+}
+
+/** And in an editor's chat panel, where he comes only once he was asked for, as the extension's stylesheets are changed for him. */
+async function answerInEditor($: EngineInterface, typed: string): Promise<string | undefined> {
+  const word = typed.trim().toLowerCase()
+  if (word !== 'on' && word !== 'off') return undefined
+  const isDone = await keepEditor($, word)
+
+  return !isDone ? NO_BOX : word === 'on' ? ON_THE_BOX : OFF_THE_BOX
 }
 
 /** A narrow terminal opens nothing that wasn't typed for, so there he says what to type. */
@@ -355,7 +368,7 @@ export const register: Register = on => {
   // The same for whoever would rather type, or whose terminal keeps right-clicks to itself.
   on('command.run', { command: 'clawd' }, async ($, e, next) => {
     if (!hasCommand) return next(e)
-    const text = !terminal.isHere ? undefined : e.presentation.isFullscreen ? await answerInFullscreen($, e.args) : await answerInClassic($, e.args)
+    const text = isInEditor ? await answerInEditor($, e.args) : !terminal.isHere ? undefined : e.presentation.isFullscreen ? await answerInFullscreen($, e.args) : await answerInClassic($, e.args)
     if (text !== undefined) return { text, isTextDisplayOnly: true }
     const isOpen = await openWardrobe($).catch(() => false)
 
@@ -377,6 +390,14 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt', surface: 'terminal' }, async ($, e, next) => (await abovePrompt($, e)) ?? next(e))
+
+  on('ui.render', { component: 'AbovePrompt', surface: 'vscode' }, async ($, e, next) => {
+    // The editor joins a session only once it is under way, so this is the first that is heard of it.
+    isInEditor = true
+    void lookAtLedge($).catch(() => undefined)
+
+    return (await inEditor($, e)) ?? next(e)
+  })
 
   // Other mods may have rows there as well. They go above him.
   on('ui.render', { component: 'AbovePromptList', surface: 'terminal' }, (_, e, next) => {

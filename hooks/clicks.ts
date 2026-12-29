@@ -66,6 +66,14 @@ const of = (live: Live): Clicks => {
   return clicks
 }
 
+/** Him as he is, with all the clicks: a copy that goes its own way. */
+export const carry = (live: Live): Live => {
+  const copy = structuredClone({ live, clicks: of(live) })
+  all.set(copy.live, copy.clicks)
+
+  return copy.live
+}
+
 // ---- When someone is at rest ----
 
 /** How he is drawn at some moment of an idle, or standing: his own pieces, and where his eyes are, if they show. */

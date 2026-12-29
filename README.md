@@ -31,7 +31,7 @@ claude plugin update busy-clawd
 
 ## Removing
 
-`claude plugin uninstall busy-clawd`, then restart Claude. What you picked in his wardrobe is kept, in case he comes back.
+`claude plugin uninstall busy-clawd`, then restart Claude. If you have him in VS Code, type `/clawd off` there first. What you picked in his wardrobe is kept, in case he comes back.
 
 ## What he does
 
@@ -158,9 +158,17 @@ Each one is a small file in `~/.claude/busy-clawd`. Send it to a friend, and the
 - **In the way?** `/clawd off` sends him away, and `/clawd on` brings him back.
 - **Looks odd?** Type `/clawd` and change **Look in the terminal** under **Settings**.
 
+## In VS Code's chat panel
+
+Also in editors made from it, such as Antigravity. He isn't there by himself: type `/clawd on`, and reload the window once if he doesn't show.
+
+- **What that changes:** a mod can't put anything over the conversation there. So he adds a few rules to the end of two stylesheets of the Claude Code extension, `index.css` and `newLook.css`, and keeps each original beside it as `.before-clawd`. An update of the extension comes without them, and he adds them again.
+- **To undo it:** `/clawd off` puts the originals back. Do that before you remove him.
+- **What's different there:** a right-click does nothing, so type `/clawd` for his wardrobe.
+
 ## Good to know
 
-- **Where he works:** the desktop app's Code tab and the terminal, with Claude Code 2.1.334 or newer. Not on claude.ai, in Cowork or on phones, and not in VS Code's chat panel yet.
+- **Where he works:** the desktop app's Code tab, the terminal and, if you ask him to, VS Code's chat panel, with Claude Code 2.1.334 or newer. Not on claude.ai, in Cowork or on phones.
 - **He's gone while Claude asks you something,** because Claude Code takes his spot for that. He's back once you've answered.
 - **He doesn't move?** Animations are turned off on your computer. Set **Movement** to **Always** in his wardrobe.
 
@@ -191,7 +199,8 @@ Mods run code with your permissions, so here is the whole list:
 - when Claude writes or changes one of those files, and no other: he tells Claude what is wrong with it or how it looks, and puts a picture of it in `pictures` beside them. **Copy path** in the wardrobe makes the folder, with a short text on how to make one
 - how many loops and reminders are waiting when a response ends, and which of them come again. What they say comes along with that, and is never looked at
 - in a terminal: the working word beside Claude Code's spinner, such as `Noodling`, the name your terminal gives itself (`TERM`, `TERM_PROGRAM` and `VTE_VERSION`), whether colors are turned off there (`NO_COLOR` and `FORCE_COLOR`), where there is something above the message box, but never what it says, and, when you type `/clawd`, whether screen reader mode is on
-- in a terminal: whether `on` or `off` comes after `/clawd`
+- in a terminal or VS Code: whether `on` or `off` comes after `/clawd`
+- in VS Code, and only once you typed `/clawd on` there: where the Claude Code extension is, for which he asks your computer which program this session runs, and its two stylesheets, which he changes as said above. He looks at the end of them again every five minutes at most
 - in a terminal's classic layout: how large the window is, and that `/exit`, `/quit` or `/tui` is about to run, so that he is off the screen first. If you turned him on there, also whether screen reader mode or a survey is on, and which other mods have something above the message box
 - only if you ticked it under **Experimental**, and not before:
   - for the pile: how many tokens the conversation has, and at how many Claude Code compacts it. That comes in a list of what takes up how much of it, of which he looks at nothing else
@@ -291,6 +300,9 @@ claude plugin test .                  # all his tests, in a few minutes
 | `hooks/cells.ts` | turns a frame into characters for the terminal |
 | `hooks/terminal.ts` | which look goes with which terminal |
 | `hooks/perch.ts` | what he stands on there |
+| `hooks/editor.ts` | whether he is in an editor's chat panel |
+| `hooks/band.tsx` | what he does there, as a film that goes on and on |
+| `hooks/ledge.ts` | the rules in the extension's stylesheets that have him stand on the message box |
 | `hooks/classic.ts` | when he comes to its classic layout, and when he is gone |
 
 **Adding an animation:** every kind of moment is a list, and each animation is one entry in it: its `id`, its `name`, how long it lasts and how it is drawn. Add an entry and it takes its turn, and has its tick and picture in the window.

@@ -10,9 +10,10 @@ import type { Part } from './pixels'
 export type View = readonly [x: number, y: number, w: number, h: number]
 /**
  * What there is to see of an animation: `moments` by its own time, one for each picture, and for how many more of them the last one stays
- * before it all begins again. `still` is the moment that says best what it is. There are ten pictures a second, or `pace`.
+ * before it all begins again. `still` is the moment that says best what it is. There are ten pictures a second, or `pace`. With a `take`
+ * it plays only once, stays as it ends and is never thinned out. Each of those has a number of its own, so that no two are the same.
  */
-export type Reel = { moments: readonly number[]; rests: number; still: number; pace?: number }
+export type Reel = { moments: readonly number[]; rests: number; still: number; pace?: number; take?: number }
 const PACE = 10
 
 // ---- What is to be seen ----
@@ -256,7 +257,7 @@ const round = (n: number): number => Math.round(n * 1000) / 1000
 export type Film = { plays: string; always: string }
 /** What there is to see through `view` as `draw` has it, made into such a picture. */
 export const filmOf = (draw: (moment: number) => readonly Part[], reel: Reel, view: View): Film => {
-  const { moments, rests, still, pace = PACE } = reel
+  const { moments, rests, still, pace = PACE, take } = reel
   const book = newBook()
   const cells: Cell[] = []
   const [drawn, looks] = [new Map<string, number>(), new Map<string, number>()]
@@ -277,10 +278,11 @@ export const filmOf = (draw: (moment: number) => readonly Part[], reel: Reel, vi
   cells.forEach((cell, i) => drawOver(strip, book, ground, cell, ranks, known, i * down))
   const lasts = moments.length + rests
   const at = (cell = 0): string => `transform:translateY(${-cell * down}px)`
-  const stops = moments.map((_, i) => (i > 0 && order[i] === order[i - 1] ? '' : `${round((100 * i) / lasts)}%{${at(order[i])}}`)).join('')
+  const stops = moments.map((_, i) => (i > 0 && order[i] === order[i - 1] ? '' : `${round((100 * i) / lasts)}%{${at(order[i])}}`)).join('') + (take === undefined ? '' : `100%{${at(order[moments.length - 1])}}`)
+  const name = `a${take ?? ''}`
   const [low, high] = [pathsOf(under, ranks, book), pathsOf(strip, ranks, book)]
-  const film = (rule: string): string => svgOf(view, `<style>@keyframes a{${stops}}g{animation:a ${round(lasts / pace)}s step-end infinite}${rule}</style>${low}<g>${high}</g>`)
+  const film = (rule: string): string => svgOf(view, `<style>@keyframes ${name}{${stops}}g{animation:${name} ${round(lasts / pace)}s step-end ${take === undefined ? 'infinite' : 'both'}}${rule}</style>${low}<g>${high}</g>`)
   const plays = film(`@media(prefers-reduced-motion:reduce){g{animation:none;${at(order.at(-1))}}}`)
 
-  return plays.length > MOST && moments.length > 2 ? filmOf(draw, thinned(reel), view) : { plays, always: film('') }
+  return plays.length > MOST && moments.length > 2 && take === undefined ? filmOf(draw, thinned(reel), view) : { plays, always: film('') }
 }

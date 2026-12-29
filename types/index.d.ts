@@ -153,6 +153,8 @@ export type Movement = 'system' | 'always'
 export type Classic = 'off' | 'on'
 /** Whether he is there in a terminal's fullscreen layout. */
 export type Fullscreen = 'on' | 'off'
+/** The same for an editor's chat panel. */
+export type InEditor = 'off' | 'on'
 export type Visit = 'gone' | 'here' | 'leaving'
 /** What he is to be made of in a terminal, or `auto` for whatever goes with that. */
 export type Material = 'auto' | 'blocks' | 'quarters'
@@ -171,10 +173,14 @@ declare module 'claude-code' {
       waiting: { readonly [key: string]: readonly unknown[] }
       window: Shown
       isHere: boolean
+      /** Goes up when the editor's film of him is to be looked at again. */
+      reel: number
       company: number | null
       movement: Movement | null
       /** Whether he is there in a terminal's fullscreen layout. */
       fullscreen: Fullscreen | null
+      /** Whether he is there in an editor's chat panel. */
+      editor: InEditor | null
       classic: Classic | null
       visit: Visit
       style: Material | null

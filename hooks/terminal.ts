@@ -65,5 +65,10 @@ export const STAYS_AWAY = 'Clawd stays away from this layout. Type /clawd on to 
 /** And in the fullscreen one. */
 export const HERE_AGAIN = 'Clawd is back. Type /clawd off to send him away, or /clawd for his wardrobe.'
 export const SENT_AWAY = 'Clawd is gone from the terminal. Type /clawd on to have him back.'
+/** And in an editor's chat panel. */
+export const ON_THE_BOX =
+  'Clawd now stands on the message box. If he doesn’t show, reload this window. To stand there he needs a few rules at the end of the Claude Code extension’s stylesheets, and puts them back after an update. Type /clawd off to undo all that.'
+export const OFF_THE_BOX = 'Clawd is gone, and the Claude Code extension is as it came. Type /clawd on to have him back.'
+export const NO_BOX = 'Clawd couldn’t change the stylesheets of the Claude Code extension, which he needs to stand here.'
 export const TYPE_IT = 'Type /clawd to open Clawd’s wardrobe'
 export const NOWHERE = 'Clawd’s wardrobe can’t be opened here. He is in the desktop app, and in a terminal’s fullscreen layout.'
