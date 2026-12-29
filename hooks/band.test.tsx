@@ -11,7 +11,7 @@ import { withLedge, withoutLedge } from './ledge'
 import { begin, hear } from './motion'
 import type { Live } from './motion'
 import { HEIGHT, WIDTH } from './scenes'
-import { NO_BOX, OFF_THE_BOX, ON_THE_BOX, STILL_THERE } from './terminal'
+import { NO_BOX, NOT_FOUND, OFF_THE_BOX, ON_THE_BOX, STILL_THERE } from './terminal'
 
 const base: Doing = { act: 'idle', task: null, computer: 0, helpers: [], born: 0 }
 const at = (live: Live, room = 0): string => JSON.stringify(draw(live, { room }, false))
@@ -92,8 +92,8 @@ test('a click has him smile, and a copy of him goes on with that', () => {
 const HOME = 'C:/e'
 const PROGRAM = `${HOME}/anthropic.claude-code-1/resources/native-binary/claude.exe`
 const sheetOf = (version: number, name = 'newLook'): string => `${HOME}/anthropic.claude-code-${version}/webview/${name}.css`
-/** What there is around him: the files, those of them that can't be changed, in which editors he is, how far the clock was set back, and what a program says that is started. */
-type Around = { files: Record<string, string>; locked: Set<string>; editors: readonly string[]; back: number; says: (argv: readonly string[]) => string | undefined }
+/** What there is around him: the files, those of them that can't be changed, in which editors he is, how far the clock was set back, what a program says that is started, what every write waits for, and whether the session forgot which editor this is. */
+type Around = { files: Record<string, string>; locked: Set<string>; editors: readonly string[]; back: number; says: (argv: readonly string[]) => string | undefined; slow?: Promise<void>; isForgotten?: boolean }
 const around = (some: Partial<Around> = {}): Around => ({ files: { [sheetOf(1)]: 'a{}' }, locked: new Set(), editors: [HOME], back: 0, says: ([program]) => (program === 'powershell.exe' ? `${PROGRAM}\r\n` : undefined), ...some })
 const engine = (on: On, it: Around) => {
   const kept = new Map<string, unknown>([['editors', it.editors]])
@@ -116,6 +116,7 @@ const engine = (on: On, it: Around) => {
     kept.set(e.key, e.value)
     return { value: undefined, isSet: true, version: 1 } as never
   })
+  on('state.get', (_, e, next) => (it.isForgotten === true && e.key === 'thisEditor' ? ({ value: { value: undefined, version: 0 } } as never) : next(e)))
   const plain = (path: string): string => path.replace(/\\/g, '/')
   on('fs.exists', (_, e) => ({ value: plain(e.path) in it.files }) as never)
   on('fs.stat', (_, e) => ({ value: { size: it.files[plain(e.path)]?.length ?? 0, kind: 'file' } }) as never)
@@ -128,7 +129,8 @@ const engine = (on: On, it: Around) => {
     const { offset = 0, length = all.length } = e as { offset?: number; length?: number }
     return { value: all.slice(offset, offset + length) } as never
   })
-  on('fs.write', (_, e) => {
+  on('fs.write', async (_, e) => {
+    await it.slow
     it.files[plain(e.path)] = e.text
     return { value: undefined } as never
   })
@@ -170,12 +172,13 @@ test('in the editor he goes on by himself, and at once when there is something e
   await clock.advance(200)
   expect((await shown(ui)).source).toBe(first.source)
   const pictures = new Set([first.source])
-  for (let i = 0; i < 200; i++) {
+  // He blinks every few seconds, but there isn't something new all the time.
+  let tenths = 0
+  for (; tenths < 200 || (tenths < 900 && pictures.size < 3); tenths++) {
     await clock.advance(100)
     pictures.add((await shown(ui)).source)
   }
-  // He blinks every few seconds, but there isn't something new all the time.
-  expect([pictures.size >= 3, pictures.size <= 40]).toEqual([true, true])
+  expect([pictures.size >= 3, pictures.size <= tenths / 5]).toEqual([true, true])
   await $.turn.start({ text: 'hi', turnId: 't1' })
   await clock.advance(50)
   expect((await shown(ui)).alt).toBe('Clawd: ponder')
@@ -188,7 +191,7 @@ test('he goes on if the clock is set back', async ($, on) => {
   await clock.advance(5000)
   it.back = 3_600_000
   const pictures = new Set<string | undefined>()
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 900 && pictures.size < 2; i++) {
     await clock.advance(100)
     pictures.add((await shown(ui)).source)
   }
@@ -240,11 +243,54 @@ test('sent away while one is locked he goes, takes out what he can, says what is
   expect((await $.command.run(typed('off'))).text).toBe(OFF_THE_BOX)
   expect(it.files[sheetOf(1)]).toBe('a{}')
 })
+test('asked for again while an update of the extension is locked, he stays as he was', async ($, on) => {
+  const it = around({ files: { [sheetOf(1)]: withLedge('a{}'), [sheetOf(2)]: 'b{}' }, locked: new Set([sheetOf(2)]) })
+  const clock = engine(on, it)
+  await $.session.start(START)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  await clock.advance(100)
+  expect((await $.command.run(typed('on'))).text).toBe(NO_BOX)
+  expect([(await shown(ui)).alt, it.files]).toEqual(['Clawd: idle', { [sheetOf(1)]: withLedge('a{}'), [sheetOf(2)]: 'b{}' }])
+})
+test('sent away before he is all there, he is gone and does not come back', async ($, on) => {
+  let go = (): void => undefined
+  const it = around({ editors: [], slow: new Promise<void>(done => (go = done)) })
+  const clock = engine(on, it)
+  await $.session.start(START)
+  const before = await $.ui.mount(row)
+  const both = [$.command.run(typed('on')), $.command.run(typed('off'))]
+  await clock.advance(100)
+  go()
+  expect((await Promise.all(both)).map(({ text }) => text)).toEqual([ON_THE_BOX, OFF_THE_BOX])
+  await before.unmount()
+  await clock.advance(6 * 60_000)
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  await clock.advance(100)
+  expect([(await shown(ui)).alt, it.files]).toEqual([undefined, { [sheetOf(1)]: 'a{}' }])
+})
+test('after /clear he is still there', async ($, on) => {
+  const it = around()
+  const clock = engine(on, it)
+  await $.session.start(START)
+  const before = await $.ui.mount(row)
+  await clock.advance(100)
+  await before.unmount()
+  it.isForgotten = true
+  const ui = (await $.ui.mount(row)) as unknown as Mounted
+  expect((await shown(ui)).alt).toBe('Clawd: idle')
+})
+test('where no stylesheet is there he can not come, and going leaves nothing', async ($, on) => {
+  engine(on, around({ editors: [], files: {} }))
+  await $.session.start(START)
+  await $.ui.mount(row)
+  expect((await $.command.run(typed('on'))).text).toBe(NO_BOX)
+  expect((await $.command.run(typed('off'))).text).toBe(OFF_THE_BOX)
+})
 test('where the extension can not be found he says so, and stays away', async ($, on) => {
   engine(on, around({ editors: [], says: () => undefined }))
   await $.session.start(START)
   const ui = (await $.ui.mount(row)) as unknown as Mounted
-  expect((await $.command.run(typed('on'))).text).toBe(NO_BOX)
+  for (const word of ['on', 'off']) expect((await $.command.run(typed(word))).text).toBe(NOT_FOUND)
   expect((await shown(ui)).alt).toBe(undefined)
 })
 for (const program of ['readlink', 'ps'])

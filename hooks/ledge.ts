@@ -62,6 +62,8 @@ async function findHome($: EngineInterface): Promise<string | undefined> {
   return undefined
 }
 let home: string | undefined
+/** The same for whoever can't wait: only if it is known by now. */
+export const homeSoFar = (): string | undefined => home
 /** The folder with the extensions of this editor, or nothing if this session wasn't started by one of them. It is only asked for until it is known. */
 export async function homeNow($: EngineInterface): Promise<string | undefined> {
   home ??= await findHome($)
@@ -111,5 +113,5 @@ export async function setLedge($: EngineInterface, folder: string, isThere: bool
     }
   }
 
-  return all.length > 0 && done === all.length
+  return done === all.length && (all.length > 0 || !isThere)
 }

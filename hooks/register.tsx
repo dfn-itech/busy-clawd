@@ -16,7 +16,7 @@ import { handOver, hearOwn } from './own'
 import { carryOn } from './places'
 import { lookAtFirst, lookAtPicked } from './settings'
 import { abovePrompt, besidePrompt, hisRowLast, isReadOut } from './spots'
-import { COMES, HERE_AGAIN, NO_BOX, NO_PLACE, NOWHERE, OFF_THE_BOX, ON_THE_BOX, READ_OUT, SENT_AWAY, STAYS_AWAY, STILL_THERE, terminal, TYPE_IT } from './terminal'
+import { COMES, HERE_AGAIN, NO_BOX, NO_PLACE, NOT_FOUND, NOWHERE, OFF_THE_BOX, ON_THE_BOX, READ_OUT, SENT_AWAY, STAYS_AWAY, STILL_THERE, terminal, TYPE_IT } from './terminal'
 import { lookAtLast } from './usage'
 import { hangWardrobe, openWardrobe } from './window'
 
@@ -95,9 +95,10 @@ async function answerInFullscreen($: EngineInterface, typed: string): Promise<st
 async function answerInEditor($: EngineInterface, typed: string): Promise<string | undefined> {
   const word = typed.trim().toLowerCase()
   if (word !== 'on' && word !== 'off') return undefined
-  const isDone = await keepInEditor($, word === 'on')
+  const outcome = await keepInEditor($, word === 'on')
+  if (outcome === 'lost') return NOT_FOUND
 
-  return word === 'on' ? (isDone ? ON_THE_BOX : NO_BOX) : isDone ? OFF_THE_BOX : STILL_THERE
+  return word === 'on' ? (outcome === 'done' ? ON_THE_BOX : NO_BOX) : outcome === 'done' ? OFF_THE_BOX : STILL_THERE
 }
 
 /** A narrow terminal opens nothing that wasn't typed for, so there he says what to type. */
