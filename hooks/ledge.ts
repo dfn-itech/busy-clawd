@@ -15,7 +15,8 @@ const ALONE = `>*>:only-child>*>${CLAWD}`
 const NOTHING = 'height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;background:none!important;overflow:visible!important'
 const RULES = [
   `${STACK}:has(${CLAWD}){overflow:visible!important}`,
-  `${SITE}:has(${CLAWD}){contain:none!important}`,
+  // Rows that are too many get a scroll bar, and a mask that fades their edges. It would cut off all that is outside them, which he is.
+  `${SITE}:has(${CLAWD}){contain:none!important;-webkit-mask:none!important;mask:none!important}`,
   `${AROUND}{position:static!important}`,
   `${AROUND}>:not(:has(>${CLAWD})){display:none!important}`,
   `${HIS}{display:block!important;position:absolute!important;bottom:100%;right:12px;z-index:1;pointer-events:none;width:max-content!important}`,

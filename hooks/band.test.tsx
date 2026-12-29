@@ -318,6 +318,10 @@ test('the rules are added once, and take the place of older ones', () => {
   // Whatever somebody else has added since is left alone.
   expect(withoutLedge(`${once}d{}`)).toBe('a{b:c}d{}')
 })
+test('he is not cut off where the rows of other mods have to be scrolled', () => {
+  const rule = withLedge('').split('\n').find(line => line.startsWith('[data-engine-site=AbovePrompt]:has(') && line.includes('contain:none'))
+  expect(rule).toContain(';mask:none!important')
+})
 test('every version of the extension gets them, also one that comes later', async ($, on) => {
   const other = `${HOME}/other.thing-1/webview/index.css`
   const it = around({ files: { [sheetOf(1)]: 'a{}', [sheetOf(1, 'index')]: 'b{}', [other]: 'c{}' } })
